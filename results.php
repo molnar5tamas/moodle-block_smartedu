@@ -14,18 +14,18 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 /**
-* Quizz page for the block_smartedu plugin.
+* Quizz page for the block_smartedu_m2 plugin.
 *
-* @package   block_smartedu
+* @package   block_smartedu_m2
 * @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
 * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
 */
 
 
-use block_smartedu\text_extractor;
-use block_smartedu\content_generator;
-use block_smartedu\resource_reader;
-use block_smartedu\ai_cache;
+use block_smartedu_m2\text_extractor;
+use block_smartedu_m2\content_generator;
+use block_smartedu_m2\resource_reader;
+use block_smartedu_m2\ai_cache;
 
 require_once(__DIR__ . '/../../config.php');
 
@@ -46,11 +46,11 @@ if (!in_array($summary_type, $validsummarytypes, true)) {
 }
 
 if ($resourcetype != 'resource' && $resourcetype != 'url') {
-    throw new \Exception(get_string('resourcenotfound', 'block_smartedu'));
+    throw new \Exception(get_string('resourcenotfound', 'block_smartedu_m2'));
 }
 
 if (!$cm = get_coursemodule_from_id($resourcetype, $resourceid)) {
-    throw new \Exception(get_string('resourcenotfound', 'block_smartedu'));
+    throw new \Exception(get_string('resourcenotfound', 'block_smartedu_m2'));
 } 
     
 // Retrieve the resource record from the database.
@@ -62,7 +62,7 @@ require_login($course, true, $cm);
 
 // Ensure the user has the capability to view the resource.
 require_capability('mod/resource:view', $context);
-$PAGE->requires->js_call_amd('block_smartedu/results', 'init');
+$PAGE->requires->js_call_amd('block_smartedu_m2/results', 'init');
 
 $PAGE->set_url(new moodle_url('/blocks/smartedu/results.php', [
     'resourceid' => $resourceid,
@@ -73,7 +73,7 @@ $PAGE->set_url(new moodle_url('/blocks/smartedu/results.php', [
     'generatemindmap' => $generatemindmap,
 ]));
 
-$PAGE->set_title(get_string('pluginname', 'block_smartedu'));
+$PAGE->set_title(get_string('pluginname', 'block_smartedu_m2'));
 $PAGE->set_heading($course->fullname); // Define o título do cabeçalho como o nome do curso.
 
 
@@ -94,11 +94,11 @@ try {
 
     if ($resourcetype == 'resource') {
         // Read the resource file.
-        $res = resource_reader::block_smartedu_read($resourceid);
+        $res = resource_reader::block_smartedu_m2_read($resourceid);
         $filename = $res->file->get_filename();
 
         // Create a temporary directory for the file.
-        $tempdir = make_request_directory('block_smartedu');
+        $tempdir = make_request_directory('block_smartedu_m2');
         $fullpath = $tempdir . '/' . $filename;
 
         // Copy the resource content to a temporary file.
@@ -118,11 +118,11 @@ try {
         // Read the resource file.
         $pdf_content = file_get_contents("$external_url/export/pdf");
         if ($pdf_content === false) {
-            throw new \Exception(get_string('resourcenotprocessable', 'block_smartedu'));
+            throw new \Exception(get_string('resourcenotprocessable', 'block_smartedu_m2'));
         }
 
         // Create a temporary directory for the file.
-        $tempdir = make_request_directory('block_smartedu');
+        $tempdir = make_request_directory('block_smartedu_m2');
         $filename = 'file_' . time() . '.pdf';
         $fullpath = $tempdir . '/' . $filename;
         
@@ -131,30 +131,30 @@ try {
     }
 
     // Extract text content from the resource file.
-    $content = text_extractor::block_smartedu_convert_to_text($fullpath);
+    $content = text_extractor::block_smartedu_m2_convert_to_text($fullpath);
 
     if ($content == "") {
-        throw new \Exception(get_string('resourcenotprocessable', 'block_smartedu'));
+        throw new \Exception(get_string('resourcenotprocessable', 'block_smartedu_m2'));
     }
 
     // Retrieve API key and AI provider configuration.
-    $api_key = get_config('block_smartedu', 'apikey');
-    $ai_provider = get_config('block_smartedu', 'aiprovider');
-    $ai_model = get_config('block_smartedu', 'aimodel');
-    $api_url = get_config('block_smartedu', 'apiurl');
-    $enablecache = get_config('block_smartedu', 'enablecache');
+    $api_key = get_config('block_smartedu_m2', 'apikey');
+    $ai_provider = get_config('block_smartedu_m2', 'aiprovider');
+    $ai_model = get_config('block_smartedu_m2', 'aimodel');
+    $api_url = get_config('block_smartedu_m2', 'apiurl');
+    $enablecache = get_config('block_smartedu_m2', 'enablecache');
 
     $cg = new content_generator($ai_provider, $ai_model, $api_url, $api_key, $enablecache);
 
     // Generate summary when enabled by summary type.
     if ($summary_type !== 'none') {
         if ($summary_type == 'detailed') {
-            $prompt = get_string('prompt:detailedsummary', 'block_smartedu', $content);
+            $prompt = get_string('prompt:detailedsummary', 'block_smartedu_m2', $content);
         } else {
-            $prompt = get_string('prompt:simplesummary', 'block_smartedu', $content);
+            $prompt = get_string('prompt:simplesummary', 'block_smartedu_m2', $content);
         }
 
-        $response = $cg->block_smartedu_generate($prompt);
+        $response = $cg->block_smartedu_m2_generate($prompt);
         $summary = trim((string)($response ?? ''));
         if ($summary !== '') {
             $data_template['summary'] = $summary;
@@ -164,26 +164,26 @@ try {
 
     // Generate study script.
     if ($generatestudyguide) {
-        $prompt = get_string('prompt:studyscript', 'block_smartedu', $content);
-        $response = $cg->block_smartedu_generate($prompt);
+        $prompt = get_string('prompt:studyscript', 'block_smartedu_m2', $content);
+        $response = $cg->block_smartedu_m2_generate($prompt);
         $response = preg_replace('/```html\s*(.*?)\s*```/s', '$1', (string)($response ?? ''));
         $response = trim($response);
         if ($response !== '') {
-            $data_template['study_script_title'] = get_string('studyscript:title', 'block_smartedu');
+            $data_template['study_script_title'] = get_string('studyscript:title', 'block_smartedu_m2');
             $data_template['study_script'] = $response;
             $data_template['has_studyguide'] = true;
         }
     }    
 
     if ($generatemindmap) {
-        $prompt = get_string('prompt:mindmap', 'block_smartedu', $content);
-        $response = $cg->block_smartedu_generate($prompt, true);
+        $prompt = get_string('prompt:mindmap', 'block_smartedu_m2', $content);
+        $response = $cg->block_smartedu_m2_generate($prompt, true);
 
         $mindmapdata = trim((string)($response ?? ''));
         if ($mindmapdata !== '') {
-            $data_template['mind_map_title'] = get_string('mindmap:title', 'block_smartedu');
+            $data_template['mind_map_title'] = get_string('mindmap:title', 'block_smartedu_m2');
             $data_template['has_mindmap'] = true;
-            $PAGE->requires->js_call_amd('block_smartedu/mindmap', 'init', [
+            $PAGE->requires->js_call_amd('block_smartedu_m2/mindmap', 'init', [
                 'mindMapData' => $mindmapdata,
             ]);
         }
@@ -195,8 +195,8 @@ try {
             'classcontent' => $content
         ];
 
-        $prompt = get_string('prompt:quizz', 'block_smartedu', $params);
-        $response = $cg->block_smartedu_generate($prompt, true);
+        $prompt = get_string('prompt:quizz', 'block_smartedu_m2', $params);
+        $response = $cg->block_smartedu_m2_generate($prompt, true);
 
         $data = json_decode((string)($response ?? ''));
 
@@ -234,7 +234,7 @@ try {
 
     if (!$hasanycontent) {
         $data_template['no_content_generated'] = true;
-        $data_template['no_content_message'] = get_string('nocontentgenerated', 'block_smartedu');
+        $data_template['no_content_message'] = get_string('nocontentgenerated', 'block_smartedu_m2');
     }
 
 
@@ -243,10 +243,10 @@ try {
     $data_template['resource_name'] = $class_title;
 
 
-    $data_template['send_responses_label'] = get_string('quizz:sendresponses', 'block_smartedu');
-    $data_template['correct_answer_label'] = get_string('quizz:correct', 'block_smartedu');
-    $data_template['wrong_answer_label'] = get_string('quizz:wrong', 'block_smartedu');
-    $data_template['response_label'] = get_string('quizz:showresponse', 'block_smartedu');
+    $data_template['send_responses_label'] = get_string('quizz:sendresponses', 'block_smartedu_m2');
+    $data_template['correct_answer_label'] = get_string('quizz:correct', 'block_smartedu_m2');
+    $data_template['wrong_answer_label'] = get_string('quizz:wrong', 'block_smartedu_m2');
+    $data_template['response_label'] = get_string('quizz:showresponse', 'block_smartedu_m2');
 
 // MT MT MT MT MT
 $data_template['wwwroot']      = $CFG->wwwroot;
@@ -265,5 +265,5 @@ $data_template['nquestions']   = $questions_number;
 
 // Output the page.
 echo $OUTPUT->header();
-echo $OUTPUT->render_from_template('block_smartedu/results', $data_template);
+echo $OUTPUT->render_from_template('block_smartedu_m2/results', $data_template);
 echo $OUTPUT->footer();

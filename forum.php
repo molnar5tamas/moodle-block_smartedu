@@ -14,17 +14,17 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 /**
-* Quizz page for the block_smartedu plugin.
+* Quizz page for the block_smartedu_m2 plugin.
 *
-* @package   block_smartedu
+* @package   block_smartedu_m2
 * @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
 * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
 */
 
 
-use block_smartedu\content_generator;
-use block_smartedu\ai_cache;
-use block_smartedu\forum_reader;
+use block_smartedu_m2\content_generator;
+use block_smartedu_m2\ai_cache;
+use block_smartedu_m2\forum_reader;
 
 require_once(__DIR__ . '/../../config.php');
 
@@ -49,7 +49,7 @@ try {
 
     // Retrieve the course module for the given resource ID.
     if (!$cm = get_coursemodule_from_id('forum', $forumid)) {
-        throw new \Exception(get_string('resourcenotfound', 'block_smartedu'));
+        throw new \Exception(get_string('resourcenotfound', 'block_smartedu_m2'));
     } 
         
     $context = context_module::instance($cm->id);
@@ -64,24 +64,24 @@ try {
         'summarytype' => $summary_type,
     ]));
     
-    $PAGE->set_title(get_string('pluginname', 'block_smartedu'));
+    $PAGE->set_title(get_string('pluginname', 'block_smartedu_m2'));
     $PAGE->set_heading($course->fullname); 
 
-    $discussions = forum_reader::block_smartedu_read($forumid, $forumtype);
+    $discussions = forum_reader::block_smartedu_m2_read($forumid, $forumtype);
     $json_discussions = json_encode($discussions->discussions, JSON_UNESCAPED_UNICODE);
 
     // Retrieve API key and AI provider configuration.
-    $api_key = get_config('block_smartedu', 'apikey');
-    $ai_provider = get_config('block_smartedu', 'aiprovider');
-    $ai_model = get_config('block_smartedu', 'aimodel');
-    $api_url = get_config('block_smartedu', 'apiurl');
-    $enablecache = get_config('block_smartedu', 'enablecache');
+    $api_key = get_config('block_smartedu_m2', 'apikey');
+    $ai_provider = get_config('block_smartedu_m2', 'aiprovider');
+    $ai_model = get_config('block_smartedu_m2', 'aimodel');
+    $api_url = get_config('block_smartedu_m2', 'apiurl');
+    $enablecache = get_config('block_smartedu_m2', 'enablecache');
 
     if ($summary_type !== 'none') {
         $cg = new content_generator($ai_provider, $ai_model, $api_url, $api_key, $enablecache);
 
-        $prompt = get_string('prompt:forum', 'block_smartedu', $json_discussions);
-        $response = $cg->block_smartedu_generate($prompt, true);
+        $prompt = get_string('prompt:forum', 'block_smartedu_m2', $json_discussions);
+        $response = $cg->block_smartedu_m2_generate($prompt, true);
 
         $data = json_decode((string)($response ?? ''));
 
@@ -104,7 +104,7 @@ try {
 
     if (empty($data_template['discussions'])) {
         $data_template['no_content_generated'] = true;
-        $data_template['no_content_message'] = get_string('nocontentgenerated', 'block_smartedu');
+        $data_template['no_content_message'] = get_string('nocontentgenerated', 'block_smartedu_m2');
     }
 
 
@@ -117,5 +117,5 @@ try {
 
 // Output the page.
 echo $OUTPUT->header();
-echo $OUTPUT->render_from_template('block_smartedu/forum', $data_template);
+echo $OUTPUT->render_from_template('block_smartedu_m2/forum', $data_template);
 echo $OUTPUT->footer();

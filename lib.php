@@ -15,13 +15,13 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Lib file for the block_smartedu plugin.
+ * Lib file for the block_smartedu_m2 plugin.
  *
- * @package   block_smartedu
+ * @package   block_smartedu_m2
  * @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 defined('MOODLE_INTERNAL') || die();
 
-define('BLOCK_SMARTEDU_TAG_HIDE', 'smartedu-hide');
+define('block_smartedu_m2_TAG_HIDE', 'smartedu-hide');

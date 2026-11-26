@@ -16,14 +16,14 @@
 /**
  * Download quiz questions and answers as a text file.
  *
- * @package   block_smartedu
+ * @package   block_smartedu_m2
  * @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-use block_smartedu\text_extractor;
-use block_smartedu\content_generator;
-use block_smartedu\resource_reader;
+use block_smartedu_m2\text_extractor;
+use block_smartedu_m2\content_generator;
+use block_smartedu_m2\resource_reader;
 
 require_once(__DIR__ . '/../../config.php');
 
@@ -34,11 +34,11 @@ $resourcetype     = required_param('resourcetype',      PARAM_TEXT);
 $questions_number = required_param('nquestions',        PARAM_INT);
 
 if ($resourcetype !== 'resource' && $resourcetype !== 'url') {
-    throw new \Exception(get_string('resourcenotfound', 'block_smartedu'));
+    throw new \Exception(get_string('resourcenotfound', 'block_smartedu_m2'));
 }
 
 if (!$cm = get_coursemodule_from_id($resourcetype, $resourceid)) {
-    throw new \Exception(get_string('resourcenotfound', 'block_smartedu'));
+    throw new \Exception(get_string('resourcenotfound', 'block_smartedu_m2'));
 }
 
 $context = context_module::instance($cm->id);
@@ -53,9 +53,9 @@ require_capability('mod/resource:view', $context);
 $class_title = '';
 
 if ($resourcetype === 'resource') {
-    $res      = resource_reader::block_smartedu_read($resourceid);
+    $res      = resource_reader::block_smartedu_m2_read($resourceid);
     $filename = $res->file->get_filename();
-    $tempdir  = make_request_directory('block_smartedu');
+    $tempdir  = make_request_directory('block_smartedu_m2');
     $fullpath = $tempdir . '/' . $filename;
     $res->file->copy_content_to($fullpath);
     $class_title = $res->name;
@@ -70,34 +70,34 @@ if ($resourcetype === 'resource') {
 
     $pdf_content = file_get_contents("$external_url/export/pdf");
     if ($pdf_content === false) {
-        throw new \Exception(get_string('resourcenotprocessable', 'block_smartedu'));
+        throw new \Exception(get_string('resourcenotprocessable', 'block_smartedu_m2'));
     }
 
-    $tempdir  = make_request_directory('block_smartedu');
+    $tempdir  = make_request_directory('block_smartedu_m2');
     $filename = 'file_' . time() . '.pdf';
     $fullpath = $tempdir . '/' . $filename;
     file_put_contents($fullpath, $pdf_content);
 }
 
-$content = text_extractor::block_smartedu_convert_to_text($fullpath);
+$content = text_extractor::block_smartedu_m2_convert_to_text($fullpath);
 
 if ($content === '') {
-    throw new \Exception(get_string('resourcenotprocessable', 'block_smartedu'));
+    throw new \Exception(get_string('resourcenotprocessable', 'block_smartedu_m2'));
 }
 
 // ── Generate questions via AI ─────────────────────────────────────────────────
 
-$api_key     = get_config('block_smartedu', 'apikey');
-$ai_provider = get_config('block_smartedu', 'aiprovider');
-$ai_model    = get_config('block_smartedu', 'aimodel');
-$api_url     = get_config('block_smartedu', 'apiurl');
-$enablecache = get_config('block_smartedu', 'enablecache');
+$api_key     = get_config('block_smartedu_m2', 'apikey');
+$ai_provider = get_config('block_smartedu_m2', 'aiprovider');
+$ai_model    = get_config('block_smartedu_m2', 'aimodel');
+$api_url     = get_config('block_smartedu_m2', 'apiurl');
+$enablecache = get_config('block_smartedu_m2', 'enablecache');
 
 $cg = new content_generator($ai_provider, $ai_model, $api_url, $api_key, $enablecache);
 
 $params   = ['numquestions' => $questions_number, 'classcontent' => $content];
-$prompt   = get_string('prompt:quizz', 'block_smartedu', $params);
-$response = $cg->block_smartedu_generate($prompt, true);
+$prompt   = get_string('prompt:quizz', 'block_smartedu_m2', $params);
+$response = $cg->block_smartedu_m2_generate($prompt, true);
 
 $data = json_decode((string)($response ?? ''));
 
