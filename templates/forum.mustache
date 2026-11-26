@@ -1,0 +1,58 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template block_smartedu_m2/results
+
+    Template to display list of discussions of a forum.
+
+    Context variables required for this template:
+    * has_error (boolean): Indicates if there was an error processing the forum.
+    * error_message (string): The error message to display if `has_error` is true.
+    * discussions (array): List of discussions in the forum, where each discussion contains:
+        - name (string): The name of the discussion.
+        - content (string): The content of the discussion.
+
+    Example context (json):
+    {
+    }
+}}
+<div class="container">
+    {{#has_error}}
+        <div class="alert alert-danger" role="alert">
+            {{{error_message}}}
+        </div>
+    {{/has_error}}
+
+    {{^has_error}}
+        {{#no_content_generated}}
+            <div class="alert alert-warning mt-2" role="alert">
+                {{{no_content_message}}}
+            </div>
+        {{/no_content_generated}}
+
+        {{#discussions}}
+            <div class="card mt-2">
+                <div class="card-header">
+                    <strong>{{name}}</strong>
+                </div>
+                <div class="card-body">
+                    {{content}}
+                </div>
+            </div>
+        {{/discussions}}
+    {{/has_error}}
+</div>
