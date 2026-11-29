@@ -23,7 +23,7 @@
  */
 
 $capabilities = [
-    'block/smartedu:myaddinstance' => [
+    'block/smartedu_m2:myaddinstance' => [
         'captype' => 'write',
         'contextlevel' => CONTEXT_SYSTEM,
         'archetypes' => [
@@ -31,7 +31,7 @@ $capabilities = [
         ],
         'clonepermissionsfrom' => 'moodle/my:manageblocks'
     ],
-    'block/smartedu:addinstance' => [
+    'block/smartedu_m2:addinstance' => [
         'riskbitmask' => RISK_SPAM | RISK_XSS,
         'captype' => 'write',
         'contextlevel' => CONTEXT_COURSE,

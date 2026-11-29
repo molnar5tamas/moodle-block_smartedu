@@ -75,13 +75,13 @@ class block_smartedu_m2 extends block_base {
             $generatemindmapp = $this->config->generatemindmap == '' ? 1 : $this->config->generatemindmap;
 
             if (strpos($item->type, 'forum_') === 0) {
-                $url = new moodle_url('/blocks/smartedu/forum.php', [
+                $url = new moodle_url('/blocks/smartedu_m2/forum.php', [
                     'forumid' => $item->id,
                     'forumtype' => $item->type,
                     'summarytype' => $summarytype,
                 ]);
             } else if ($item->type === 'resource') {
-                $url = new moodle_url('/blocks/smartedu/results.php', [
+                $url = new moodle_url('/blocks/smartedu_m2/results.php', [
                     'resourceid' => $item->id,
                     'resourcetype' => 'resource',
                     'summarytype' => $summarytype,
@@ -90,7 +90,7 @@ class block_smartedu_m2 extends block_base {
                     'generatemindmap' => $generatemindmapp,
                 ]);
             } else if ($item->type === 'url') {
-                $url = new moodle_url('/blocks/smartedu/results.php', [
+                $url = new moodle_url('/blocks/smartedu_m2/results.php', [
                     'resourceid' => $item->id,
                     'resourcetype' => 'url',
                     'summarytype' => $summarytype,

@@ -29,6 +29,64 @@ use block_smartedu_m2\ai_cache;
 
 require_once(__DIR__ . '/../../config.php');
 
+/**
+ * Extracts the text of a PDF file with poppler's pdftotext.
+ *
+ * The binary path is read from the plugin setting 'pathtopdftotext'
+ * (default: /usr/bin/pdftotext).
+ *
+ * @param string $pdfpath Full path of the PDF file (ASCII path expected).
+ * @return string|null The extracted text (it can be empty, e.g. scanned PDFs),
+ *                     or null when pdftotext could not be used (missing, exec disabled, error).
+ */
+function block_smartedu_m2_pdftotext(string $pdfpath): ?string {
+    if (!function_exists('exec')) {
+        return null;
+    }
+
+    $bin = trim((string) get_config('block_smartedu_m2', 'pathtopdftotext'));
+    if ($bin === '') {
+        $bin = '/usr/bin/pdftotext';
+    }
+    if (!is_executable($bin)) {
+        return null;
+    }
+
+    $outpath = $pdfpath . '.txt';
+    $timeout = is_executable('/usr/bin/timeout') ? '/usr/bin/timeout 120 ' : '';
+    $cmd = $timeout . escapeshellarg($bin) . ' -enc UTF-8 -nopgbrk -q '
+        . escapeshellarg($pdfpath) . ' ' . escapeshellarg($outpath) . ' 2>&1';
+
+    $output = [];
+    $returncode = 1;
+    exec($cmd, $output, $returncode);
+
+    $text = null;
+    if ($returncode === 0 && is_readable($outpath)) {
+        $text = (string) file_get_contents($outpath);
+    } else {
+        error_log('SmartEdu pdftotext failed (rc=' . $returncode . '): ' . implode(' ', array_slice($output, 0, 3)));
+    }
+
+    if (file_exists($outpath)) {
+        @unlink($outpath);
+    }
+
+    if ($text === null) {
+        return null;
+    }
+
+    // Clean-up: no NUL / form feed, valid UTF-8, no long runs of blank lines.
+    $text = str_replace(["\0", "\f"], ['', "\n"], $text);
+    if (!mb_check_encoding($text, 'UTF-8')) {
+        $text = mb_convert_encoding($text, 'UTF-8', 'UTF-8');
+    }
+    $text = preg_replace("/[ \t]+\n/", "\n", $text);
+    $text = preg_replace("/\n{3,}/", "\n\n", $text);
+
+    return trim($text);
+}
+
 \require_login();
 
 
@@ -64,7 +122,7 @@ require_login($course, true, $cm);
 require_capability('mod/resource:view', $context);
 $PAGE->requires->js_call_amd('block_smartedu_m2/results', 'init');
 
-$PAGE->set_url(new moodle_url('/blocks/smartedu/results.php', [
+$PAGE->set_url(new moodle_url('/blocks/smartedu_m2/results.php', [
     'resourceid' => $resourceid,
     'resourcetype' => $resourcetype,
     'summarytype' => $summary_type,
@@ -97,9 +155,12 @@ try {
         $res = resource_reader::block_smartedu_m2_read($resourceid);
         $filename = $res->file->get_filename();
 
-        // Create a temporary directory for the file.
-        $tempdir = make_request_directory('block_smartedu_m2');
-        $fullpath = $tempdir . '/' . $filename;
+        // Safe ASCII name in the temporary directory (the original name may contain
+        // accents/spaces, which are problematic for external programs). Only the
+        // extension matters for the text extraction.
+        $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        $tempdir = make_request_directory();
+        $fullpath = $tempdir . '/source.' . $extension;
 
         // Copy the resource content to a temporary file.
         $res->file->copy_content_to($fullpath);
@@ -122,7 +183,7 @@ try {
         }
 
         // Create a temporary directory for the file.
-        $tempdir = make_request_directory('block_smartedu_m2');
+        $tempdir = make_request_directory();
         $filename = 'file_' . time() . '.pdf';
         $fullpath = $tempdir . '/' . $filename;
         
@@ -131,7 +192,31 @@ try {
     }
 
     // Extract text content from the resource file.
-    $content = text_extractor::block_smartedu_m2_convert_to_text($fullpath);
+    // PDF: poppler's pdftotext first (fast, reliable with accented characters);
+    // if it is not available or fails, fall back to the PHP PDF parser.
+    $t_extract = microtime(true);
+    $extractor = 'text_extractor';
+    $content = null;
+
+    if (strtolower(pathinfo($fullpath, PATHINFO_EXTENSION)) === 'pdf') {
+        $content = block_smartedu_m2_pdftotext($fullpath);
+        if ($content !== null) {
+            $extractor = 'pdftotext';
+        }
+    }
+
+    if ($content === null) {
+        $content = text_extractor::block_smartedu_m2_convert_to_text($fullpath);
+    }
+
+    if (debugging('', DEBUG_DEVELOPER)) {
+        error_log(sprintf('SmartEdu extract: %s %.2fs bytes=%d utf8=%s sha=%s',
+            $extractor,
+            microtime(true) - $t_extract,
+            strlen($content),
+            mb_check_encoding($content, 'UTF-8') ? 'ok' : 'BAD',
+            substr(hash('sha256', $content), 0, 12)));
+    }
 
     if ($content == "") {
         throw new \Exception(get_string('resourcenotprocessable', 'block_smartedu_m2'));
@@ -145,6 +230,7 @@ try {
     $enablecache = get_config('block_smartedu_m2', 'enablecache');
 
     $cg = new content_generator($ai_provider, $ai_model, $api_url, $api_key, $enablecache);
+    $t_generate = microtime(true);
 
     // Generate summary when enabled by summary type.
     if ($summary_type !== 'none') {
@@ -227,6 +313,10 @@ try {
         }
     }
 
+    if (debugging('', DEBUG_DEVELOPER)) {
+        error_log(sprintf('SmartEdu generate (AI or cache): %.2fs', microtime(true) - $t_generate));
+    }
+
     $hasanycontent = $data_template['has_summary']
         || $data_template['has_studyguide']
         || $data_template['has_mindmap']
@@ -247,13 +337,6 @@ try {
     $data_template['correct_answer_label'] = get_string('quizz:correct', 'block_smartedu_m2');
     $data_template['wrong_answer_label'] = get_string('quizz:wrong', 'block_smartedu_m2');
     $data_template['response_label'] = get_string('quizz:showresponse', 'block_smartedu_m2');
-
-// MT MT MT MT MT
-$data_template['wwwroot']      = $CFG->wwwroot;
-$data_template['resourceid']   = $resourceid;
-$data_template['resourcetype'] = $resourcetype;
-$data_template['nquestions']   = $questions_number;
-// MT MT MT MT MT
 
 
 } catch (Exception $e) {

@@ -1,4 +1,4 @@
-define(['jquery', 'block_smartedu/mind-elixir'], function($, MindElixir) {
+define(['jquery', 'block_smartedu_m2/mind-elixir'], function($, MindElixir) {
   return {
     init: function(mindMapData) {
       mindMapData = JSON.parse(mindMapData);

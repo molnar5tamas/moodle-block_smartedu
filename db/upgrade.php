@@ -40,7 +40,7 @@ function xmldb_block_smartedu_m2_upgrade($oldversion) {
         $tagname = constants::TAG_HIDE;
         \core_tag_tag::create_if_missing($tagcollid, [$tagname], true);        
 
-        upgrade_plugin_savepoint(true, 2025053003, 'block', 'smartedu');
+        upgrade_plugin_savepoint(true, 2025053003, 'block', 'smartedu_m2');
     }
 
     return true;

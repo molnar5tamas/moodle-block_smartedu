@@ -58,7 +58,7 @@ try {
     
     require_login($course, true, $cm);
 
-    $PAGE->set_url(new moodle_url('/blocks/smartedu/forum.php', [
+    $PAGE->set_url(new moodle_url('/blocks/smartedu_m2/forum.php', [
         'forumid' => $forumid, 
         'forumtype' => $forumtype,
         'summarytype' => $summary_type,

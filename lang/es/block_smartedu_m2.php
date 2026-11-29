@@ -23,8 +23,8 @@
  */
 
 $string['pluginname'] = 'SmartEdu – Aprendizaje Inteligente';
-$string['smartedu:addinstance'] = 'Agregar un nuevo bloque SmartEdu';
-$string['smartedu:myaddinstance'] = 'Agregar un nuevo bloque SmartEdu a la página Mi Moodle';
+$string['smartedu_m2:addinstance'] = 'Agregar un nuevo bloque SmartEdu';
+$string['smartedu_m2:myaddinstance'] = 'Agregar un nuevo bloque SmartEdu a la página Mi Moodle';
 $string['termsofuse'] = 'Al utilizar el bloque SmartEdu, aceptas sus <a href="https://github.com/dired-ufla/moodle-block_smartedu_m2/blob/main/terms-of-use.md" target="_blank">Términos de uso</a>.';
 $string['noresources'] = 'No hay <a href="https://github.com/dired-ufla/moodle-block_smartedu_m2/blob/main/file-formats.md" target="_blank">archivos compatibles</a> disponibles para este curso.';
 

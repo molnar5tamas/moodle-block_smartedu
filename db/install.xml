@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="blocks/smartedu/db" VERSION="2025042501" COMMENT="smartedu AI block database schema">
+<XMLDB PATH="blocks/smartedu_m2/db" VERSION="2025042501" COMMENT="smartedu AI block database schema">
     <TABLES>
         <TABLE NAME="block_smartedu_m2_cache" COMMENT="smartedu AI cache table">
             <FIELDS>
