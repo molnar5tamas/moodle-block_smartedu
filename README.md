@@ -1,6 +1,6 @@
 🌐 Language: [🇧🇷 PT-BR](README_pt-BR.md) | **🇺🇸 EN**
 
-MSmartEdu (block_smartedu) 
+SmartEdu (block_smartedu) 
 ====================
 
 A Moodle LMS block plugin that leverages the potential of AI to enhance education.
