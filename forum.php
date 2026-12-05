@@ -13,35 +13,35 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
-/**
-* Quizz page for the block_smartedu_m2 plugin.
-*
-* @package   block_smartedu_m2
-* @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
-* @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
-*/
 
+/**
+ * Quizz page for the block_smartedu_m2 plugin.
+ *
+ * @package   block_smartedu_m2
+ * @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 
 use block_smartedu_m2\content_generator;
 use block_smartedu_m2\ai_cache;
 use block_smartedu_m2\forum_reader;
 
 require_once(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/lib.php');
 
 \require_login();
 
 $forumid = required_param('forumid', PARAM_INT);
 $forumtype = required_param('forumtype', PARAM_TEXT);
-$summary_type = required_param('summarytype', PARAM_TEXT);
+$summarytype = required_param('summarytype', PARAM_TEXT);
 
 $validsummarytypes = ['simple', 'detailed', 'none'];
-if (!in_array($summary_type, $validsummarytypes, true)) {
-    $summary_type = 'simple';
+if (!in_array($summarytype, $validsummarytypes, true)) {
+    $summarytype = 'simple';
 }
 
 try {
-
-    $data_template = [
+    $datatemplate = [
         'has_error' => false,
         'discussions' => [],
         'no_content_generated' => false,
@@ -50,37 +50,37 @@ try {
     // Retrieve the course module for the given resource ID.
     if (!$cm = get_coursemodule_from_id('forum', $forumid)) {
         throw new \Exception(get_string('resourcenotfound', 'block_smartedu_m2'));
-    } 
-        
+    }
+
     $context = context_module::instance($cm->id);
-    $PAGE->set_context($context); 
+    $PAGE->set_context($context);
         $course = get_course($cm->course);
-    
+
     require_login($course, true, $cm);
 
     $PAGE->set_url(new moodle_url('/blocks/smartedu_m2/forum.php', [
-        'forumid' => $forumid, 
+        'forumid' => $forumid,
         'forumtype' => $forumtype,
-        'summarytype' => $summary_type,
+        'summarytype' => $summarytype,
     ]));
-    
+
     $PAGE->set_title(get_string('pluginname', 'block_smartedu_m2'));
-    $PAGE->set_heading($course->fullname); 
+    $PAGE->set_heading($course->fullname);
 
     $discussions = forum_reader::block_smartedu_m2_read($forumid, $forumtype);
-    $json_discussions = json_encode($discussions->discussions, JSON_UNESCAPED_UNICODE);
+    $jsondiscussions = json_encode($discussions->discussions, JSON_UNESCAPED_UNICODE);
 
     // Retrieve API key and AI provider configuration.
-    $api_key = get_config('block_smartedu_m2', 'apikey');
-    $ai_provider = get_config('block_smartedu_m2', 'aiprovider');
-    $ai_model = get_config('block_smartedu_m2', 'aimodel');
-    $api_url = get_config('block_smartedu_m2', 'apiurl');
+    $apikey = get_config('block_smartedu_m2', 'apikey');
+    $aiprovider = get_config('block_smartedu_m2', 'aiprovider');
+    $aimodel = get_config('block_smartedu_m2', 'aimodel');
+    $apiurl = get_config('block_smartedu_m2', 'apiurl');
     $enablecache = get_config('block_smartedu_m2', 'enablecache');
 
-    if ($summary_type !== 'none') {
-        $cg = new content_generator($ai_provider, $ai_model, $api_url, $api_key, $enablecache);
+    if ($summarytype !== 'none') {
+        $cg = new content_generator($aiprovider, $aimodel, $apiurl, $apikey, $enablecache);
 
-        $prompt = get_string('prompt:forum', 'block_smartedu_m2', $json_discussions);
+        $prompt = block_smartedu_m2_get_prompt('forum', ['{$a}' => $jsondiscussions]);
         $response = $cg->block_smartedu_m2_generate($prompt, true);
 
         $data = json_decode((string)($response ?? ''));
@@ -94,7 +94,7 @@ try {
                     continue;
                 }
 
-                $data_template['discussions'][] = [
+                $datatemplate['discussions'][] = [
                     'name' => $name,
                     'content' => $content,
                 ];
@@ -102,20 +102,18 @@ try {
         }
     }
 
-    if (empty($data_template['discussions'])) {
-        $data_template['no_content_generated'] = true;
-        $data_template['no_content_message'] = get_string('nocontentgenerated', 'block_smartedu_m2');
+    if (empty($datatemplate['discussions'])) {
+        $datatemplate['no_content_generated'] = true;
+        $datatemplate['no_content_message'] = get_string('nocontentgenerated', 'block_smartedu_m2');
     }
-
-
 } catch (Exception $e) {
-    $has_error = true;
-    $error_message = $e->getMessage();
-    $data_template['has_error'] = true;
-    $data_template['error_message'] = $error_message;
+    $haserror = true;
+    $errormessage = $e->getMessage();
+    $datatemplate['haserror'] = true;
+    $datatemplate['errormessage'] = $errormessage;
 }
 
 // Output the page.
 echo $OUTPUT->header();
-echo $OUTPUT->render_from_template('block_smartedu_m2/forum', $data_template);
+echo $OUTPUT->render_from_template('block_smartedu_m2/forum', $datatemplate);
 echo $OUTPUT->footer();

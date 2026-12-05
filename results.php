@@ -13,79 +13,22 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 /**
-* Quizz page for the block_smartedu_m2 plugin.
-*
-* @package   block_smartedu_m2
-* @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
-* @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
-*/
+ * Quizz page for the block_smartedu_m2 plugin.
+ *
+ * @package   block_smartedu_m2
+ * @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 
-
-use block_smartedu_m2\text_extractor;
 use block_smartedu_m2\content_generator;
-use block_smartedu_m2\resource_reader;
-use block_smartedu_m2\ai_cache;
+use block_smartedu_m2\content_too_long_exception;
+use block_smartedu_m2\content_source;
+use block_smartedu_m2\queue_manager;
 
 require_once(__DIR__ . '/../../config.php');
-
-/**
- * Extracts the text of a PDF file with poppler's pdftotext.
- *
- * The binary path is read from the plugin setting 'pathtopdftotext'
- * (default: /usr/bin/pdftotext).
- *
- * @param string $pdfpath Full path of the PDF file (ASCII path expected).
- * @return string|null The extracted text (it can be empty, e.g. scanned PDFs),
- *                     or null when pdftotext could not be used (missing, exec disabled, error).
- */
-function block_smartedu_m2_pdftotext(string $pdfpath): ?string {
-    if (!function_exists('exec')) {
-        return null;
-    }
-
-    $bin = trim((string) get_config('block_smartedu_m2', 'pathtopdftotext'));
-    if ($bin === '') {
-        $bin = '/usr/bin/pdftotext';
-    }
-    if (!is_executable($bin)) {
-        return null;
-    }
-
-    $outpath = $pdfpath . '.txt';
-    $timeout = is_executable('/usr/bin/timeout') ? '/usr/bin/timeout 120 ' : '';
-    $cmd = $timeout . escapeshellarg($bin) . ' -enc UTF-8 -nopgbrk -q '
-        . escapeshellarg($pdfpath) . ' ' . escapeshellarg($outpath) . ' 2>&1';
-
-    $output = [];
-    $returncode = 1;
-    exec($cmd, $output, $returncode);
-
-    $text = null;
-    if ($returncode === 0 && is_readable($outpath)) {
-        $text = (string) file_get_contents($outpath);
-    } else {
-        error_log('SmartEdu pdftotext failed (rc=' . $returncode . '): ' . implode(' ', array_slice($output, 0, 3)));
-    }
-
-    if (file_exists($outpath)) {
-        @unlink($outpath);
-    }
-
-    if ($text === null) {
-        return null;
-    }
-
-    // Clean-up: no NUL / form feed, valid UTF-8, no long runs of blank lines.
-    $text = str_replace(["\0", "\f"], ['', "\n"], $text);
-    if (!mb_check_encoding($text, 'UTF-8')) {
-        $text = mb_convert_encoding($text, 'UTF-8', 'UTF-8');
-    }
-    $text = preg_replace("/[ \t]+\n/", "\n", $text);
-    $text = preg_replace("/\n{3,}/", "\n\n", $text);
-
-    return trim($text);
-}
+require_once(__DIR__ . '/lib.php');
 
 \require_login();
 
@@ -93,14 +36,14 @@ function block_smartedu_m2_pdftotext(string $pdfpath): ?string {
 // Set up the page URL and title.
 $resourceid = required_param('resourceid', PARAM_INT);
 $resourcetype = required_param('resourcetype', PARAM_TEXT);
-$summary_type = required_param('summarytype', PARAM_TEXT);
-$questions_number = required_param('nquestions', PARAM_INT);
+$summarytype = required_param('summarytype', PARAM_TEXT);
+$questionsnumber = required_param('nquestions', PARAM_INT);
 $generatestudyguide = required_param('generatestudyguide', PARAM_INT);
 $generatemindmap = required_param('generatemindmap', PARAM_INT);
 
 $validsummarytypes = ['simple', 'detailed', 'none'];
-if (!in_array($summary_type, $validsummarytypes, true)) {
-    $summary_type = 'simple';
+if (!in_array($summarytype, $validsummarytypes, true)) {
+    $summarytype = 'simple';
 }
 
 if ($resourcetype != 'resource' && $resourcetype != 'url') {
@@ -109,11 +52,17 @@ if ($resourcetype != 'resource' && $resourcetype != 'url') {
 
 if (!$cm = get_coursemodule_from_id($resourcetype, $resourceid)) {
     throw new \Exception(get_string('resourcenotfound', 'block_smartedu_m2'));
-} 
-    
+}
+
 // Retrieve the resource record from the database.
 $context = context_module::instance($cm->id);
 $course = get_course($cm->course);
+
+// Set the course on the page BEFORE require_login(). Building the course modinfo cache (which
+// require_login triggers, e.g. right after "Purge all caches") can call third-party plugins
+// (such as mod_moochat) that initialise the theme; if the page course is still the site course at that
+// point, the later $PAGE->set_course() throws "theme already set" (codingerror).
+$PAGE->set_course($course);
 $PAGE->set_context(context_course::instance($course->id)); // Define o contexto como o curso.
 
 require_login($course, true, $cm);
@@ -125,8 +74,8 @@ $PAGE->requires->js_call_amd('block_smartedu_m2/results', 'init');
 $PAGE->set_url(new moodle_url('/blocks/smartedu_m2/results.php', [
     'resourceid' => $resourceid,
     'resourcetype' => $resourcetype,
-    'summarytype' => $summary_type,
-    'nquestions' => $questions_number,
+    'summarytype' => $summarytype,
+    'nquestions' => $questionsnumber,
     'generatestudyguide' => $generatestudyguide,
     'generatemindmap' => $generatemindmap,
 ]));
@@ -135,9 +84,9 @@ $PAGE->set_title(get_string('pluginname', 'block_smartedu_m2'));
 $PAGE->set_heading($course->fullname); // Define o título do cabeçalho como o nome do curso.
 
 
-$has_error = false;
-$error_message = '';
-$data_template = [
+$haserror = false;
+$errormessage = '';
+$datatemplate = [
     'has_summary' => false,
     'summary' => '',
     'has_studyguide' => false,
@@ -148,205 +97,215 @@ $data_template = [
 ];
 
 try {
-    $class_title = '';
-
-    if ($resourcetype == 'resource') {
-        // Read the resource file.
-        $res = resource_reader::block_smartedu_m2_read($resourceid);
-        $filename = $res->file->get_filename();
-
-        // Safe ASCII name in the temporary directory (the original name may contain
-        // accents/spaces, which are problematic for external programs). Only the
-        // extension matters for the text extraction.
-        $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-        $tempdir = make_request_directory();
-        $fullpath = $tempdir . '/source.' . $extension;
-
-        // Copy the resource content to a temporary file.
-        $res->file->copy_content_to($fullpath);
-
-        $class_title = $res->name;
-    } else {
-        // Retrieve the resource record from the database.
-        $url = $DB->get_record('url', array('id'=>$cm->instance), '*', MUST_EXIST);
-        $external_url = $url->externalurl;
-        $class_title = $url->name;
-
-        if (preg_match('#^(https://docs\.google\.com/[^/]+/d/[^/]+)#', $external_url, $matches)) {
-           $external_url = $matches[1];
-        }
-        
-        // Read the resource file.
-        $pdf_content = file_get_contents("$external_url/export/pdf");
-        if ($pdf_content === false) {
-            throw new \Exception(get_string('resourcenotprocessable', 'block_smartedu_m2'));
-        }
-
-        // Create a temporary directory for the file.
-        $tempdir = make_request_directory();
-        $filename = 'file_' . time() . '.pdf';
-        $fullpath = $tempdir . '/' . $filename;
-        
-        // Copy the resource content to a temporary file.
-        file_put_contents($fullpath, $pdf_content);
-    }
-
-    // Extract text content from the resource file.
-    // PDF: poppler's pdftotext first (fast, reliable with accented characters);
-    // if it is not available or fails, fall back to the PHP PDF parser.
-    $t_extract = microtime(true);
-    $extractor = 'text_extractor';
-    $content = null;
-
-    if (strtolower(pathinfo($fullpath, PATHINFO_EXTENSION)) === 'pdf') {
-        $content = block_smartedu_m2_pdftotext($fullpath);
-        if ($content !== null) {
-            $extractor = 'pdftotext';
-        }
-    }
-
-    if ($content === null) {
-        $content = text_extractor::block_smartedu_m2_convert_to_text($fullpath);
-    }
-
-    if (debugging('', DEBUG_DEVELOPER)) {
-        error_log(sprintf('SmartEdu extract: %s %.2fs bytes=%d utf8=%s sha=%s',
-            $extractor,
-            microtime(true) - $t_extract,
-            strlen($content),
-            mb_check_encoding($content, 'UTF-8') ? 'ok' : 'BAD',
-            substr(hash('sha256', $content), 0, 12)));
-    }
-
-    if ($content == "") {
-        throw new \Exception(get_string('resourcenotprocessable', 'block_smartedu_m2'));
-    }
-
-    // Retrieve API key and AI provider configuration.
-    $api_key = get_config('block_smartedu_m2', 'apikey');
-    $ai_provider = get_config('block_smartedu_m2', 'aiprovider');
-    $ai_model = get_config('block_smartedu_m2', 'aimodel');
-    $api_url = get_config('block_smartedu_m2', 'apiurl');
     $enablecache = get_config('block_smartedu_m2', 'enablecache');
+    $backgroundmode = block_smartedu_m2_background_enabled();
+    $resourcetypeval = $resourcetype;
 
-    $cg = new content_generator($ai_provider, $ai_model, $api_url, $api_key, $enablecache);
-    $t_generate = microtime(true);
+    // Key of this resource + these block settings (the block builds the very same key for the link colour).
+    $opts = [
+        'summarytype' => $summarytype,
+        'nquestions' => (int)$questionsnumber,
+        'generatestudyguide' => (int)$generatestudyguide,
+        'generatemindmap' => (int)$generatemindmap,
+    ];
+    $sourcehash = content_source::get_source_hash($cm, $resourcetypeval);
+    $statuskey = block_smartedu_m2_status_key(
+        (int)$cm->id,
+        $sourcehash,
+        $summarytype,
+        (int)$questionsnumber,
+        (int)$generatestudyguide,
+        (int)$generatemindmap
+    );
 
-    // Generate summary when enabled by summary type.
-    if ($summary_type !== 'none') {
-        if ($summary_type == 'detailed') {
-            $prompt = get_string('prompt:detailedsummary', 'block_smartedu_m2', $content);
-        } else {
-            $prompt = get_string('prompt:simplesummary', 'block_smartedu_m2', $content);
+    // Scheduled generation mode: when the content is not generated yet, the AI is NOT called here.
+    // The resource is queued with a higher priority and the user gets a "being prepared" message,
+    // so many simultaneous clicks cost only a few cheap database queries.
+    $notready = $backgroundmode && !$DB->record_exists('block_smartedu_m2_status', ['keyhash' => $statuskey]);
+
+    if ($notready) {
+        // The scheduled task found the document too long: say so, there is nothing to wait for.
+        $toolong = queue_manager::get_toolong_message($statuskey);
+        if ($toolong === null) {
+            queue_manager::enqueue(
+                (int)$course->id,
+                (int)$cm->id,
+                $resourcetypeval,
+                $sourcehash,
+                $opts,
+                queue_manager::PRIORITY_CLICK
+            );
         }
 
-        $response = $cg->block_smartedu_m2_generate($prompt);
-        $summary = trim((string)($response ?? ''));
-        if ($summary !== '') {
-            $data_template['summary'] = $summary;
-            $data_template['has_summary'] = true;
+        $datatemplate['no_content_generated'] = true;
+        $datatemplate['no_content_message'] = $toolong ?? get_string('contentpreparing', 'block_smartedu_m2');
+        $classtitle = format_string($cm->name);
+    } else {
+        $source = content_source::get_text($cm, $resourcetypeval);
+        $content = $source->content;
+        $classtitle = $source->title;
+
+        // Retrieve API key and AI provider configuration.
+        $apikey = get_config('block_smartedu_m2', 'apikey');
+        $aiprovider = get_config('block_smartedu_m2', 'aiprovider');
+        $aimodel = get_config('block_smartedu_m2', 'aimodel');
+        $apiurl = get_config('block_smartedu_m2', 'apiurl');
+
+        $cg = new content_generator($aiprovider, $aimodel, $apiurl, $apikey, $enablecache);
+        if ($backgroundmode) {
+            // Scheduled generation mode: this page only reads the cache, the AI is called by the scheduled task.
+            $cg->set_cache_only(true);
         }
-    }
+        $tgenerate = microtime(true);
 
-    // Generate study script.
-    if ($generatestudyguide) {
-        $prompt = get_string('prompt:studyscript', 'block_smartedu_m2', $content);
-        $response = $cg->block_smartedu_m2_generate($prompt);
-        $response = preg_replace('/```html\s*(.*?)\s*```/s', '$1', (string)($response ?? ''));
-        $response = trim($response);
-        if ($response !== '') {
-            $data_template['study_script_title'] = get_string('studyscript:title', 'block_smartedu_m2');
-            $data_template['study_script'] = $response;
-            $data_template['has_studyguide'] = true;
+        // Generate summary when enabled by summary type.
+        if ($summarytype !== 'none') {
+            if ($summarytype == 'detailed') {
+                $prompt = block_smartedu_m2_get_prompt('detailedsummary', ['{$a}' => $content]);
+            } else {
+                $prompt = block_smartedu_m2_get_prompt('simplesummary', ['{$a}' => $content]);
+            }
+
+            $response = $cg->block_smartedu_m2_generate($prompt);
+            $summary = trim((string)($response ?? ''));
+            if ($summary !== '') {
+                $datatemplate['summary'] = $summary;
+                $datatemplate['has_summary'] = true;
+            }
         }
-    }    
 
-    if ($generatemindmap) {
-        $prompt = get_string('prompt:mindmap', 'block_smartedu_m2', $content);
-        $response = $cg->block_smartedu_m2_generate($prompt, true);
+        // Generate study script.
+        if ($generatestudyguide) {
+            $prompt = block_smartedu_m2_get_prompt('studyscript', ['{$a}' => $content]);
+            $response = $cg->block_smartedu_m2_generate($prompt);
+            $response = preg_replace('/```html\s*(.*?)\s*```/s', '$1', (string)($response ?? ''));
+            $response = trim($response);
+            if ($response !== '') {
+                $datatemplate['study_script_title'] = get_string('studyscript:title', 'block_smartedu_m2');
+                $datatemplate['study_script'] = $response;
+                $datatemplate['has_studyguide'] = true;
+            }
+        }
 
-        $mindmapdata = trim((string)($response ?? ''));
-        if ($mindmapdata !== '') {
-            $data_template['mind_map_title'] = get_string('mindmap:title', 'block_smartedu_m2');
-            $data_template['has_mindmap'] = true;
-            $PAGE->requires->js_call_amd('block_smartedu_m2/mindmap', 'init', [
-                'mindMapData' => $mindmapdata,
+        if ($generatemindmap) {
+            $prompt = block_smartedu_m2_get_prompt('mindmap', ['{$a}' => $content]);
+            $response = $cg->block_smartedu_m2_generate($prompt, true);
+
+            $mindmapdata = trim((string)($response ?? ''));
+            if ($mindmapdata !== '') {
+                $datatemplate['mind_map_title'] = get_string('mindmap:title', 'block_smartedu_m2');
+                $datatemplate['has_mindmap'] = true;
+                $PAGE->requires->js_call_amd('block_smartedu_m2/mindmap', 'init', [
+                    'mindMapData' => $mindmapdata,
+                ]);
+            }
+        }
+
+        if ($questionsnumber > 0) {
+            $params = [
+                'numquestions' => $questionsnumber,
+                'classcontent' => $content,
+            ];
+
+            $prompt = block_smartedu_m2_get_prompt('quizz', [
+                '{$a->numquestions}' => $params['numquestions'],
+                '{$a->classcontent}' => $params['classcontent'],
             ]);
-        }
-    }
-    
-    if ($questions_number > 0) {
-        $params = [
-            'numquestions' => $questions_number,
-            'classcontent' => $content
-        ];
+            $response = $cg->block_smartedu_m2_generate($prompt, true);
 
-        $prompt = get_string('prompt:quizz', 'block_smartedu_m2', $params);
-        $response = $cg->block_smartedu_m2_generate($prompt, true);
+            $data = json_decode((string)($response ?? ''));
 
-        $data = json_decode((string)($response ?? ''));
+            if (json_last_error() === JSON_ERROR_NONE && !empty($data->questions) && is_array($data->questions)) {
+                foreach ($data->questions as $index => $question) {
+                    if (
+                        empty($question->question) ||
+                        empty($question->options) ||
+                        empty($question->feedbacks) ||
+                        empty($question->correct_option)
+                    ) {
+                        continue;
+                    }
 
-        if (json_last_error() === JSON_ERROR_NONE && !empty($data->questions) && is_array($data->questions)) {
-            foreach ($data->questions as $index => $question) {
-                if (empty($question->question) || empty($question->options) || empty($question->feedbacks) || empty($question->correct_option)) {
-                    continue;
+                    $datatemplate['questions'][] = [
+                        'question_number' => $index + 1,
+                        'question_text' => $question->question,
+                        'option_a' => $question->options->A ?? '',
+                        'option_b' => $question->options->B ?? '',
+                        'option_c' => $question->options->C ?? '',
+                        'option_d' => $question->options->D ?? '',
+                        'feedback_a' => $question->feedbacks->A ?? '',
+                        'feedback_b' => $question->feedbacks->B ?? '',
+                        'feedback_c' => $question->feedbacks->C ?? '',
+                        'feedback_d' => $question->feedbacks->D ?? '',
+                        'correct_option' => $question->correct_option,
+                    ];
                 }
 
-                $data_template['questions'][] = [
-                    'question_number' => $index + 1,
-                    'question_text' => $question->question,
-                    'option_a' => $question->options->A ?? '',
-                    'option_b' => $question->options->B ?? '',
-                    'option_c' => $question->options->C ?? '',
-                    'option_d' => $question->options->D ?? '',
-                    'feedback_a' => $question->feedbacks->A ?? '',
-                    'feedback_b' => $question->feedbacks->B ?? '',
-                    'feedback_c' => $question->feedbacks->C ?? '',
-                    'feedback_d' => $question->feedbacks->D ?? '',
-                    'correct_option' => $question->correct_option,
-                ];
+                if (!empty($datatemplate['questions'])) {
+                    $datatemplate['has_questions'] = true;
+                }
             }
+        }
 
-            if (!empty($data_template['questions'])) {
-                $data_template['has_questions'] = true;
+        if (debugging('', DEBUG_DEVELOPER)) {
+            debugging(sprintf('SmartEdu generate (AI or cache): %.2fs', microtime(true) - $tgenerate));
+        }
+
+        $hasanycontent = $datatemplate['has_summary']
+            || $datatemplate['has_studyguide']
+            || $datatemplate['has_mindmap']
+            || $datatemplate['has_questions'];
+
+        if (!$hasanycontent) {
+            $datatemplate['no_content_generated'] = true;
+            $datatemplate['no_content_message'] = get_string('nocontentgenerated', 'block_smartedu_m2');
+        } else if ($enablecache) {
+            // Remember that the content of this resource (with these block settings) is generated,
+            // so the block can show its link differently ($statuskey is built above, like in the block).
+            // The status is only a visual extra: a failure here (e.g. the plugin was not upgraded yet,
+            // or two requests insert the same key at once) must not turn a successful generation into an error page.
+            try {
+                if (
+                    $DB->get_manager()->table_exists('block_smartedu_m2_status')
+                    && !$DB->record_exists('block_smartedu_m2_status', ['keyhash' => $statuskey])
+                ) {
+                    $DB->insert_record('block_smartedu_m2_status', (object)[
+                        'courseid' => $course->id,
+                        'cmid' => $cm->id,
+                        'keyhash' => $statuskey,
+                        'timecreated' => time(),
+                    ]);
+                }
+            } catch (\Throwable $statuserror) {
+                debugging('SmartEdu status write failed: ' . $statuserror->getMessage(), DEBUG_DEVELOPER);
             }
         }
     }
 
-    if (debugging('', DEBUG_DEVELOPER)) {
-        error_log(sprintf('SmartEdu generate (AI or cache): %.2fs', microtime(true) - $t_generate));
-    }
-
-    $hasanycontent = $data_template['has_summary']
-        || $data_template['has_studyguide']
-        || $data_template['has_mindmap']
-        || $data_template['has_questions'];
-
-    if (!$hasanycontent) {
-        $data_template['no_content_generated'] = true;
-        $data_template['no_content_message'] = get_string('nocontentgenerated', 'block_smartedu_m2');
-    }
-
-
     // Content generation finished.
-    $data_template['has_error'] = false;
-    $data_template['resource_name'] = $class_title;
+    $datatemplate['has_error'] = false;
+    $datatemplate['resource_name'] = $classtitle;
 
 
-    $data_template['send_responses_label'] = get_string('quizz:sendresponses', 'block_smartedu_m2');
-    $data_template['correct_answer_label'] = get_string('quizz:correct', 'block_smartedu_m2');
-    $data_template['wrong_answer_label'] = get_string('quizz:wrong', 'block_smartedu_m2');
-    $data_template['response_label'] = get_string('quizz:showresponse', 'block_smartedu_m2');
-
-
+    $datatemplate['send_responses_label'] = get_string('quizz:sendresponses', 'block_smartedu_m2');
+    $datatemplate['correct_answer_label'] = get_string('quizz:correct', 'block_smartedu_m2');
+    $datatemplate['wrong_answer_label'] = get_string('quizz:wrong', 'block_smartedu_m2');
+    $datatemplate['response_label'] = get_string('quizz:showresponse', 'block_smartedu_m2');
+} catch (content_too_long_exception $e) {
+    // The document is longer than the AI model can take: nothing is sent to the AI, and the user gets
+    // a "no content generated" type message (not an error box).
+    $datatemplate['has_error'] = false;
+    $datatemplate['no_content_generated'] = true;
+    $datatemplate['no_content_message'] = $e->getMessage();
+    $datatemplate['resource_name'] = format_string($cm->name);
 } catch (Exception $e) {
-    $has_error = true;
-    $error_message = $e->getMessage();
-    $data_template['has_error'] = true;
-    $data_template['error_message'] = $error_message;
+    $haserror = true;
+    $errormessage = $e->getMessage();
+    $datatemplate['has_error'] = true;
+    $datatemplate['error_message'] = $errormessage;
 }
 
 // Output the page.
 echo $OUTPUT->header();
-echo $OUTPUT->render_from_template('block_smartedu_m2/results', $data_template);
+echo $OUTPUT->render_from_template('block_smartedu_m2/results', $datatemplate);
 echo $OUTPUT->footer();

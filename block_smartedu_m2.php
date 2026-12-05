@@ -22,18 +22,20 @@
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
- use block_smartedu_m2\text_extractor;
- use block_smartedu_m2\resource_reader;
- use block_smartedu_m2\constants;
+defined('MOODLE_INTERNAL') || die();
+
+use block_smartedu_m2\text_extractor;
+use block_smartedu_m2\resource_reader;
+use block_smartedu_m2\constants;
+
+require_once(__DIR__ . '/lib.php');
 
 /**
  * Class block_smartedu_m2
- * 
+ *
  * Defines the block_smartedu_m2 plugin functionality.
  */
-
 class block_smartedu_m2 extends block_base {
-
     /**
      * Initialises the block.
      *
@@ -49,8 +51,8 @@ class block_smartedu_m2 extends block_base {
      * @return string The block HTML.
      */
     public function get_content() {
-        global $OUTPUT, $COURSE;
-        
+        global $OUTPUT, $COURSE, $DB;
+
         if ($this->content !== null) {
             return $this->content;
         }
@@ -63,17 +65,58 @@ class block_smartedu_m2 extends block_base {
             'resources' => [],
             'termsofuse' => $termsofuse,
             'noresources' => $noresources,
-        ];        
+        ];
+
+        // Block settings. $this->config is null until the block configuration is saved for the first
+        // time; the helper returns the defaults then (the scheduled tasks use the very same helper).
+        $options = block_smartedu_m2_get_options($this->config);
+        $summarytype = $options['summarytype'];
+        $nquestions = $options['nquestions'];
+        $generatestudyguide = $options['generatestudyguide'];
+        $generatemindmapp = $options['generatemindmap'];
+
+        // Generation status of the links (green/grey). This is only a visual extra, so it must never
+        // break the course page: when the cache is off, the helper function or the status table is
+        // missing (plugin not upgraded yet) or the query fails, the links are shown as before.
+        $generated = [];
+        $statusavailable = false;
+        if (get_config('block_smartedu_m2', 'enablecache') && function_exists('block_smartedu_m2_status_key')) {
+            try {
+                if ($DB->get_manager()->table_exists('block_smartedu_m2_status')) {
+                    $generated = array_flip($DB->get_fieldset_select(
+                        'block_smartedu_m2_status',
+                        'keyhash',
+                        'courseid = ?',
+                        [$COURSE->id]
+                    ));
+                    $statusavailable = true;
+                }
+            } catch (\Throwable $e) {
+                debugging('SmartEdu status lookup failed: ' . $e->getMessage(), DEBUG_DEVELOPER);
+            }
+        }
+
+        // Scheduled generation mode: links without generated content are "being prepared" (queued),
+        // unless the generation failed for good.
+        $backgroundmode = $statusavailable && block_smartedu_m2_background_enabled();
+        $queuestatus = [];
+        if ($backgroundmode) {
+            try {
+                if ($DB->get_manager()->table_exists('block_smartedu_m2_queue')) {
+                    $queuestatus = $DB->get_records_menu(
+                        'block_smartedu_m2_queue',
+                        ['courseid' => $COURSE->id],
+                        '',
+                        'keyhash, status'
+                    );
+                }
+            } catch (\Throwable $e) {
+                debugging('SmartEdu queue lookup failed: ' . $e->getMessage(), DEBUG_DEVELOPER);
+                $backgroundmode = false;
+            }
+        }
 
         foreach ($resources as $item) {
-            $summarytype = $this->config->summarytype == '' ? 'simple' : $this->config->summarytype;
-            if (!in_array($summarytype, ['simple', 'detailed', 'none'], true)) {
-                $summarytype = 'simple';
-            }
-            $nquestions = $this->config->nquestions == '' ? 5 : $this->config->nquestions;
-            $generatestudyguide = $this->config->generatestudyguide == '' ? 1 : $this->config->generatestudyguide;
-            $generatemindmapp = $this->config->generatemindmap == '' ? 1 : $this->config->generatemindmap;
-
             if (strpos($item->type, 'forum_') === 0) {
                 $url = new moodle_url('/blocks/smartedu_m2/forum.php', [
                     'forumid' => $item->id,
@@ -98,13 +141,43 @@ class block_smartedu_m2 extends block_base {
                     'generatestudyguide' => $generatestudyguide,
                     'generatemindmap' => $generatemindmapp,
                 ]);
-            } 
+            }
+
+            // Forums use a different flow (forum.php), so they are never marked.
+            $showstatus = $statusavailable && ($item->type === 'resource' || $item->type === 'url');
+            $isgenerated = false;
+            $isqueued = false;
+            $statusstring = 'status:notgenerated';
+            if ($showstatus) {
+                $key = block_smartedu_m2_status_key(
+                    (int)$item->id,
+                    (string)$item->sourcehash,
+                    $summarytype,
+                    (int)$nquestions,
+                    (int)$generatestudyguide,
+                    (int)$generatemindmapp
+                );
+                $isgenerated = isset($generated[$key]);
+                $rowstatus = $queuestatus[$key] ?? '';
+                $isqueued = $backgroundmode && !$isgenerated && !in_array($rowstatus, ['failed', 'toolong'], true);
+                if ($isgenerated) {
+                    $statusstring = 'status:generated';
+                } else if ($isqueued) {
+                    $statusstring = 'status:queued';
+                } else if ($rowstatus === 'toolong') {
+                    $statusstring = 'status:toolong';
+                }
+            }
 
             $data['resources'][] = [
                 'name' => $item->name,
                 'type' => $item->type,
                 'icon_url' => $item->icon_url,
                 'url' => $url->out(false),
+                'showstatus' => $showstatus,
+                'generated' => $isgenerated,
+                'queued' => $isqueued,
+                'statustitle' => $showstatus ? get_string($statusstring, 'block_smartedu_m2') : '',
             ];
         }
 
@@ -114,7 +187,7 @@ class block_smartedu_m2 extends block_base {
 
         return $this->content;
     }
-    
+
     /**
      * Retrieves the list of resources for the current course.
      *
@@ -122,19 +195,18 @@ class block_smartedu_m2 extends block_base {
      */
     private function get_resources_list() {
         global $COURSE, $DB;
-        
-        $allowed_extensions = text_extractor::block_smartedu_m2_get_valid_file_types();
-        $course_info = get_fast_modinfo($COURSE->id);
-        $resourses = array();
 
-        foreach ($course_info->cms as $key => $item) {
+        $allowedextensions = text_extractor::block_smartedu_m2_get_valid_file_types();
+        $courseinfo = get_fast_modinfo($COURSE->id);
+        $resourses = [];
 
-            // Exclude resources invisible for users 
+        foreach ($courseinfo->cms as $key => $item) {
+            // Exclude resources invisible for users.
             if (!$item->uservisible) {
                 continue;
             }
 
-            // Exclude resources with tag 'smartedu_hide'
+            // Exclude resources with tag 'smartedu_hide'.
             $exclude = false;
             $tags = \core_tag_tag::get_item_tags('core', 'course_modules', $item->id);
             foreach ($tags as $tag) {
@@ -142,7 +214,7 @@ class block_smartedu_m2 extends block_base {
                     $exclude = true;
                     break;
                 }
-            }    
+            }
             if ($exclude) {
                 continue;
             }
@@ -152,28 +224,30 @@ class block_smartedu_m2 extends block_base {
             }
 
             $type = $item->modname;
-            
+            $sourcehash = '';
+
             if ($type == 'forum') {
-                // Exlude foruns of the type 'news' 
+                // Exlude foruns of the type 'news'.
                 if (!$cm = get_coursemodule_from_id('forum', $item->id)) {
                     continue;
-                } 
-            
+                }
+
                 $forum = $DB->get_record('forum', ['id' => $cm->instance], '*', IGNORE_MISSING);
-                if (!$forum or $forum->type === 'blog' or $forum->type === 'news') {
+                if (!$forum || $forum->type === 'blog' || $forum->type === 'news') {
                     continue;
                 }
 
                 $type = 'forum_' . $forum->type;
-
             } else if ($type == 'resource') {
                 $res = resource_reader::block_smartedu_m2_read($item->id);
                 $filename = $res->file->get_filename();
-                $file_extension = substr(strrchr($filename, '.'), 1);
-              
-                if (!in_array(strtolower($file_extension), $allowed_extensions)) {
+                $fileextension = substr(strrchr($filename, '.'), 1);
+
+                if (!in_array(strtolower($fileextension), $allowedextensions)) {
                     continue;
                 }
+
+                $sourcehash = $res->file->get_contenthash();
             } else if ($type == 'url') {
                 $url = $DB->get_record('url', ['id' => $item->instance], '*', IGNORE_MISSING);
                 if (!$url) {
@@ -182,13 +256,14 @@ class block_smartedu_m2 extends block_base {
 
                 $externalurl = $url->externalurl;
                 $pattern = '/https:\/\/docs\.google\.com\/presentation\/d\/[^\/]+/i';
-                $is_google_slides = preg_match($pattern, $externalurl);
+                $isgoogleslides = preg_match($pattern, $externalurl);
 
-                if (!$is_google_slides) {
+                if (!$isgoogleslides) {
                     continue;
                 }
 
                 $type = 'url';
+                $sourcehash = sha1($url->externalurl . '|' . $url->timemodified);
             }
 
             $obj = new stdClass();
@@ -196,14 +271,14 @@ class block_smartedu_m2 extends block_base {
             $obj->name = $item->name;
             $obj->type = $type;
             $obj->icon_url = $item->get_icon_url();
-           
+            $obj->sourcehash = $sourcehash;
+
             if (!$item->visible) {
-                $obj->name .= get_string('studentinvisible', 'block_smartedu_m2'); 
+                $obj->name .= get_string('studentinvisible', 'block_smartedu_m2');
             }
 
             $resourses[] = $obj;
         }
-
 
         return $resourses;
     }
@@ -224,7 +299,7 @@ class block_smartedu_m2 extends block_base {
      *
      * @return bool True if the block has a configuration page, false otherwise.
      */
-    function has_config() {
+    public function has_config() {
         return true;
     }
 }

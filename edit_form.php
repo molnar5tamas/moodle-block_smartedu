@@ -29,10 +29,7 @@
  * @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-
- class block_smartedu_m2_edit_form extends block_edit_form {
-    
-    
+class block_smartedu_m2_edit_form extends block_edit_form {
     /**
      * Defines the specific form elements for the block configuration.
      *
@@ -41,18 +38,18 @@
      */
     protected function specific_definition($mform) {
         // Options for the summary type dropdown.
-        $options = array(
+        $options = [
             'simple' => get_string('summarytype:simple', 'block_smartedu_m2'),
             'detailed' => get_string('summarytype:detailed', 'block_smartedu_m2'),
             'none' => get_string('summarytype:none', 'block_smartedu_m2'),
-        );
-        
+        ];
+
         // Add a dropdown for selecting the summary type.
         $select1 = $mform->addElement('select', 'config_summarytype', get_string('summarytype', 'block_smartedu_m2'), $options);
         $select1->setSelected('simple');
 
         // Options for the number of questions dropdown.
-        $nquestions = array(
+        $nquestions = [
             '0' => 0,
             '1' => 1,
             '2' => 2,
@@ -60,13 +57,12 @@
             '4' => 4,
             '5' => 5,
             '6' => 6,
-            '7' => 7,
-        );
-        
+        ];
+
         // Add a dropdown for selecting the number of questions.
         $select2 = $mform->addElement('select', 'config_nquestions', get_string('nquestions', 'block_smartedu_m2'), $nquestions);
-        $select2->setSelected('5'); 
- 
+        $select2->setSelected('5');
+
         // Set default values for the form elements.
         $mform->setDefault('config_summarytype', 'simple');
         $mform->setDefault('config_nquestions', 5);

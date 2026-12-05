@@ -1,0 +1,11 @@
+/* Add to blocks/smartedu_m2/styles.css */
+.block_smartedu_m2 a.smartedu-generated {
+    color: #1a7f37;
+    font-weight: 600;
+}
+.block_smartedu_m2 a.smartedu-generated::after {
+    content: " \2713";
+}
+.block_smartedu_m2 a.smartedu-pending {
+    color: #6c757d;
+}

@@ -13,13 +13,14 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 /**
-* Quizz page for the block_smartedu_m2 plugin.
-*
-* @package   block_smartedu_m2
-* @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
-* @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
-*/
+ * Quizz page for the block_smartedu_m2 plugin.
+ *
+ * @package   block_smartedu_m2
+ * @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 
 namespace block_smartedu_m2;
 
@@ -29,7 +30,6 @@ namespace block_smartedu_m2;
  * Provides functionality to read and retrieve resource details.
  */
 class ai_cache {
-
     /**
      * Retrieves a cached response for a given prompt.
      *
@@ -42,13 +42,13 @@ class ai_cache {
      */
     public static function block_smartedu_m2_get_cached_response(string $prompt): ?string {
         global $DB;
-    
+
         $hash = hash('sha256', $prompt);
-    
+
         $record = $DB->get_record('block_smartedu_m2_cache', ['prompthash' => $hash]);
         return $record ? $record->response : null;
     }
-    
+
     /**
      * Stores a response in the cache for a given prompt.
      *
@@ -63,7 +63,7 @@ class ai_cache {
      */
     public static function block_smartedu_m2_store_response_in_cache(string $prompt, string $response): void {
         global $DB;
-    
+
         $hash = hash('sha256', $prompt);
 
         if ($DB->record_exists('block_smartedu_m2_cache', ['prompthash' => $hash])) {
@@ -77,6 +77,4 @@ class ai_cache {
 
         $DB->insert_record('block_smartedu_m2_cache', $record);
     }
-    
-
 }

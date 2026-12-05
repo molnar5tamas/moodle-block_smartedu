@@ -13,13 +13,14 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 /**
-* Quizz page for the block_smartedu_m2 plugin.
-*
-* @package   block_smartedu_m2
-* @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
-* @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
-*/
+ * Quizz page for the block_smartedu_m2 plugin.
+ *
+ * @package   block_smartedu_m2
+ * @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 
 namespace block_smartedu_m2;
 
@@ -29,10 +30,8 @@ namespace block_smartedu_m2;
  * Provides constants used by the plugin.
  */
 class constants {
-  
     /**
      * Tag used to hide resources in the block.
      */
     public const TAG_HIDE = 'smartedu-hide';
-
 }

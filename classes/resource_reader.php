@@ -13,13 +13,14 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 /**
-* Quizz page for the block_smartedu_m2 plugin.
-*
-* @package   block_smartedu_m2
-* @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
-* @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
-*/
+ * Quizz page for the block_smartedu_m2 plugin.
+ *
+ * @package   block_smartedu_m2
+ * @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 
 namespace block_smartedu_m2;
 
@@ -29,7 +30,6 @@ namespace block_smartedu_m2;
  * Provides functionality to read and retrieve resource details.
  */
 class resource_reader {
-
     /**
      * Reads a resource by its ID and retrieves its details.
      *
@@ -37,29 +37,29 @@ class resource_reader {
      * @return stdClass An object containing the resource name and file.
      * @throws Exception If the resource is not found or the user lacks the required capability.
      */
-    public static function block_smartedu_m2_read( $resourceid ) {
+    public static function block_smartedu_m2_read($resourceid) {
         global $DB, $CFG;
 
         // Retrieve the course module for the given resource ID.
         if (!$cm = get_coursemodule_from_id('resource', $resourceid)) {
             throw new \Exception(get_string('resourcenotfound', 'block_smartedu_m2'));
-        } 
-            
+        }
+
         // Retrieve the resource record from the database.
-        $resource = $DB->get_record('resource', array('id'=>$cm->instance), '*', MUST_EXIST);
+        $resource = $DB->get_record('resource', ['id' => $cm->instance], '*', MUST_EXIST);
         $context = \context_module::instance($cm->id);
-            
+
         // Ensure the user has the capability to view the resource.
         require_capability('mod/resource:view', $context);
-                   
+
         // Retrieve the files associated with the resource.
         $fs = get_file_storage();
-        $files = $fs->get_area_files($context->id, 'mod_resource', 'content', 0, 'sortorder DESC, id ASC', false); 
-            
+        $files = $fs->get_area_files($context->id, 'mod_resource', 'content', 0, 'sortorder DESC, id ASC', false);
+
         if (count($files) < 1) {
             throw new \Exception(get_string('resourcenotfound', 'block_smartedu_m2'));
-        } 
-            
+        }
+
         // Get the first file in the list.
         $file = reset($files);
         unset($files);
@@ -68,8 +68,7 @@ class resource_reader {
         $obj = new \StdClass();
         $obj->name = $resource->name;
         $obj->file = $file;
-    
+
         return $obj;
     }
-
 }

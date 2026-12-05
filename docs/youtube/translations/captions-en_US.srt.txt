@@ -331,4 +331,3 @@ the student has the same functionalities as the teacher.
 00:06:07,800 --> 00:06:13,680
 This was the presentation of the Smart Edu plugin.
 I hope you enjoyed it.
-

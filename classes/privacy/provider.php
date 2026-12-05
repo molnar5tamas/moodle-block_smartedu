@@ -15,26 +15,30 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Block definition class for the block_smartedu_m2 plugin.
+ * Privacy Subsystem implementation for block_smartedu_m2.
  *
- * @package   block_smartedu_m2
- * @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
- * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @package    block_smartedu_m2
+ * @copyright  2025, Paulo Júnior <pauloa.junior@ufla.br>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
- namespace block_smartedu_m2\privacy;
+namespace block_smartedu_m2\privacy;
 
- class provider implements
-     // This plugin does not store any personal user data.
-     \core_privacy\local\metadata\null_provider {
- 
-     /**
-      * Get the language string identifier with the component's language
-      * file to explain why this plugin stores no data.
-      *
-      * @return  string
-      */
-     public static function get_reason(): string {
-         return 'privacy:metadata';
-     }
- }
+/**
+ * Privacy Subsystem for block_smartedu_m2 implementing null_provider.
+ *
+ * @package    block_smartedu_m2
+ * @copyright  2025, Paulo Júnior <pauloa.junior@ufla.br>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class provider implements \core_privacy\local\metadata\null_provider {
+    /**
+     * Get the language string identifier with the component's language
+     * file to explain why this plugin stores no data.
+     *
+     * @return string
+     */
+    public static function get_reason(): string {
+        return 'privacy:metadata';
+    }
+}

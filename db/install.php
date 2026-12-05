@@ -20,18 +20,18 @@
  * @package   block_smartedu_m2
  * @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
-*/
+ */
 
 use block_smartedu_m2\constants;
 
-/*
+/**
  * Install function for the block_smartedu_m2 plugin.
  *
  * This function is called during the installation of the plugin to set up necessary
  * configurations, such as creating a tag for hiding courses.
  *
  * @return void
-*/
+ */
 function xmldb_block_smartedu_m2_install() {
     $tagcollid = \core_tag_area::get_collection('core', 'course');
     $tagname = constants::TAG_HIDE;

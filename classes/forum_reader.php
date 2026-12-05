@@ -13,13 +13,14 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
 /**
-* Quizz page for the block_smartedu_m2 plugin.
-*
-* @package   block_smartedu_m2
-* @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
-* @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
-*/
+ * Quizz page for the block_smartedu_m2 plugin.
+ *
+ * @package   block_smartedu_m2
+ * @copyright 2025, Paulo Júnior <pauloa.junior@ufla.br>
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
 
 namespace block_smartedu_m2;
 
@@ -29,7 +30,6 @@ namespace block_smartedu_m2;
  * Provides functionality to read and retrieve forum discussions.
  */
 class forum_reader {
-
     /**
      * Reads a forum by its ID and retrieves each discussion and its posts.
      *
@@ -41,47 +41,46 @@ class forum_reader {
      */
     protected static function block_smartedu_m2_read_each_discussion($forumid) {
         global $DB, $CFG;
-    
+
         // Retrieve the course module for the given resource ID.
         if (!$cm = get_coursemodule_from_id('forum', $forumid)) {
             throw new \Exception(get_string('resourcenotfound', 'block_smartedu_m2'));
-        }     
-        
+        }
+
         $forum = $DB->get_record('forum', ['id' => $cm->instance], '*', IGNORE_MISSING);
         if (!$forum) {
             throw new \Exception(get_string('resourcenotfound', 'block_smartedu_m2'));
         }
-    
+
         $discussions = $DB->get_records('forum_discussions', ['forum' => $forum->id]);
-    
+
         $obj = new \StdClass();
         $obj->discussions = [];
-    
+
         foreach ($discussions as $discussion) {
-    
             $posts = $DB->get_records('forum_posts', ['discussion' => $discussion->id]);
-            $first_post = true;
-    
+            $firstpost = true;
+
             $messages = '';
             foreach ($posts as $post) {
-                if ($first_post) {
-                    $first_post = false;
+                if ($firstpost) {
+                    $firstpost = false;
                     continue;
                 }
-            
+
                 $messages .= $post->message . " ";
             }
 
             if ($messages === '') {
                 continue;
             }
-    
-            $obj->discussions[] = [                
+
+            $obj->discussions[] = [
                 'name' => $discussion->name,
-                'content' => strip_tags($messages), 
+                'content' => strip_tags($messages),
             ];
         }
-    
+
         return $obj;
     }
 
@@ -96,41 +95,38 @@ class forum_reader {
      */
     protected static function block_smartedu_m2_read_all_discussions($forumid) {
         global $DB, $CFG;
-    
+
         // Retrieve the course module for the given resource ID.
         if (!$cm = get_coursemodule_from_id('forum', $forumid)) {
             throw new \Exception(get_string('resourcenotfound', 'block_smartedu_m2'));
-        }     
-        
+        }
+
         $forum = $DB->get_record('forum', ['id' => $cm->instance], '*', IGNORE_MISSING);
         if (!$forum) {
             throw new \Exception(get_string('resourcenotfound', 'block_smartedu_m2'));
         }
-    
+
         $discussions = $DB->get_records('forum_discussions', ['forum' => $forum->id]);
-    
+
         $obj = new \StdClass();
         $obj->discussions = [];
-    
+
         $messages = '';
         foreach ($discussions as $discussion) {
-    
             $posts = $DB->get_records('forum_posts', ['discussion' => $discussion->id]);
-    
-            foreach ($posts as $post) {                       
+
+            foreach ($posts as $post) {
                 $messages .= $post->message . " ";
             }
 
             if ($messages === '') {
                 continue;
             }
-    
-            
         }
-    
-        $obj->discussions[] = [                
+
+        $obj->discussions[] = [
             'name' => $forum->name,
-            'content' => strip_tags($messages), 
+            'content' => strip_tags($messages),
         ];
 
         return $obj;
@@ -145,10 +141,10 @@ class forum_reader {
      *                  - content (string): The concatenated and sanitized content of the posts (excluding the first post).
      * @throws Exception If the forum is not found or the user lacks the required capability.
      */
-    protected static function block_smartedu_m2_read_forum_general( $forumid ) {
-        return self::block_smartedu_m2_read_all_discussions( $forumid );        
+    protected static function block_smartedu_m2_read_forum_general($forumid) {
+        return self::block_smartedu_m2_read_all_discussions($forumid);
     }
-    
+
     /**
      * Reads a qanda forum by its ID.
      *
@@ -158,34 +154,34 @@ class forum_reader {
      *                  - content (string): The concatenated and sanitized content of the posts (excluding the first post).
      * @throws Exception If the forum is not found or the user lacks the required capability.
      */
-    protected static function block_smartedu_m2_read_forum_qanda( $forumid ) {
-        return self::block_smartedu_m2_read_each_discussion( $forumid );        
+    protected static function block_smartedu_m2_read_forum_qanda($forumid) {
+        return self::block_smartedu_m2_read_each_discussion($forumid);
     }
 
         /**
-     * Reads a single forum by its ID.
-     *
-     * @param int $forumid The ID of the forum to read.
-     * @return stdClass An object containing the forum discussions, where each discussion includes:
-     *                  - name (string): The name of the discussion.
-     *                  - content (string): The concatenated and sanitized content of the posts (excluding the first post).
-     * @throws Exception If the forum is not found or the user lacks the required capability.
-     */
-    protected static function block_smartedu_m2_read_forum_single( $forumid ) {
-        return self::block_smartedu_m2_read_each_discussion( $forumid );        
+         * Reads a single forum by its ID.
+         *
+         * @param int $forumid The ID of the forum to read.
+         * @return stdClass An object containing the forum discussions, where each discussion includes:
+         *                  - name (string): The name of the discussion.
+         *                  - content (string): The concatenated and sanitized content of the posts (excluding the first post).
+         * @throws Exception If the forum is not found or the user lacks the required capability.
+         */
+    protected static function block_smartedu_m2_read_forum_single($forumid) {
+        return self::block_smartedu_m2_read_each_discussion($forumid);
     }
 
         /**
-     * Reads a eachuser forum by its ID.
-     *
-     * @param int $forumid The ID of the forum to read.
-     * @return stdClass An object containing the forum discussions, where each discussion includes:
-     *                  - name (string): The name of the discussion.
-     *                  - content (string): The concatenated and sanitized content of the posts (excluding the first post).
-     * @throws Exception If the forum is not found or the user lacks the required capability.
-     */
-    protected static function block_smartedu_m2_read_forum_eachuser( $forumid ) {
-        return self::block_smartedu_m2_read_all_discussions( $forumid );        
+         * Reads a eachuser forum by its ID.
+         *
+         * @param int $forumid The ID of the forum to read.
+         * @return stdClass An object containing the forum discussions, where each discussion includes:
+         *                  - name (string): The name of the discussion.
+         *                  - content (string): The concatenated and sanitized content of the posts (excluding the first post).
+         * @throws Exception If the forum is not found or the user lacks the required capability.
+         */
+    protected static function block_smartedu_m2_read_forum_eachuser($forumid) {
+        return self::block_smartedu_m2_read_all_discussions($forumid);
     }
 
     /**
@@ -214,20 +210,18 @@ class forum_reader {
      */
     public static function block_smartedu_m2_read($forumid, $forumtype) {
         $response = '';
-        
-        $valid_forum_types = self::block_smartedu_m2_get_valid_forum_types();
-        $forum_type = strtolower($forumtype);
 
-        if (in_array( $forumtype, $valid_forum_types )) {           
-            $method   = 'block_smartedu_m2_read_' . $forum_type;
-            $response = self::$method( $forumid );
+        $validforumtypes = self::block_smartedu_m2_get_valid_forum_types();
+        $forumtype = strtolower($forumtype);
+
+        if (in_array($forumtype, $validforumtypes)) {
+            $method   = 'block_smartedu_m2_read_' . $forumtype;
+            $response = self::$method($forumid);
         } else {
-            error_log('Forum type not allowed');
+            debugging('Forum type not allowed');
             throw new \Exception(get_string('internalerror', 'block_smartedu_m2'));
         }
 
         return $response;
     }
-    
-
 }

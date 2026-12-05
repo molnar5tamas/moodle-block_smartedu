@@ -24,6 +24,10 @@
         - name (string): The name of the resource.
         - icon_url (string): The URL of the resource's icon.
         - url (string): The URL to access the resource.
+        - showstatus (boolean): True when the generation status is shown (not for forums).
+        - generated (boolean): True when the AI content is already generated.
+        - queued (boolean): True when the content is waiting for the scheduled generation.
+        - statustitle (string): Tooltip text describing the generation status.
     * noresources (string): Message to display when no resources are available.
     * termsofuse (string): Terms of use text to display in the footer.
 
@@ -36,7 +40,9 @@
         {{#resources}}
             <li class="list-group-item d-flex align-items-center">
                 <img title="{{name}}" class="activityicon mr-2" src="{{icon_url}}" alt="{{name}}" />
-                <a href="{{url}}" target="_blank" class="text-decoration-none">{{name}}</a>
+                <a href="{{url}}" target="_blank"
+                   class="text-decoration-none{{#showstatus}} smartedu-link {{#generated}}smartedu-generated{{/generated}}{{^generated}}{{#queued}}smartedu-queued{{/queued}}{{^queued}}smartedu-pending{{/queued}}{{/generated}}{{/showstatus}}"
+                   {{#showstatus}}title="{{statustitle}}"{{/showstatus}}>{{name}}{{#showstatus}}<span class="sr-only visually-hidden"> ({{statustitle}})</span>{{/showstatus}}</a>
             </li>
         {{/resources}}
     </ul>
